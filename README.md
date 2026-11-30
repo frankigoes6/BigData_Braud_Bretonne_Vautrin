@@ -66,12 +66,27 @@ aws s3 cp data/bodacc_idf_2022_2025.json \
 # Vérifier
 aws s3 ls "s3://user-f-braud-ece/raw/" --endpoint-url "$S3_ENDPOINT"
 
-# 4. Exécuter le pipeline de nettoyage et d'agrégation
-#    TODO : commande à compléter (Spark ou DuckDB)
+# 4. Exécuter le pipeline (DuckDB)
+python src/quality.py     # métriques brutes   -> data/quality_report.json
+python src/build.py       # aplatissement      -> out/clean.parquet
+python src/enrich_naf.py  # jointure NAF       -> out/naf.parquet
+python src/aggregate.py   # 3 tables           -> out/agg_*.parquet
+python src/verify.py      # contrôle : 45 = 45
+python src/measure.py     # CSV contre Parquet
+python src/upload_s3.py --processed   # dépôt du traité sur S3
 ```
 
-**Redémarrage** : relancer les étapes 3 et 4. Le pipeline doit être idempotent
-(réécriture complète des préfixes `raw/` et `processed/bodacc/`).
+`enrich_naf.py` interroge l'API SIRENE au premier passage (~1 900 SIREN, 5 requêtes en
+parallèle) et met le résultat en cache dans `data/sirene_naf.json`, non versionné. Les
+autres étapes réécrivent leurs sorties : le pipeline est idempotent.
+
+## Résultats
+
+Sur 1 992 annonces brutes, 1 991 restent après dédoublonnage, dont 703 ouvertures de
+procédure (505 liquidations, 121 redressements, 68 conversions, 9 sauvegardes). Paris
+concentre 234 ouvertures, la Seine-Saint-Denis 102 et la Seine-et-Marne 94 ; le
+commerce (G) 143 et la construction (F) 129. Rapport et preuves : `docs/rapport.pdf`
+et `evidence/`.
 
 ## Structure du dépôt
 
